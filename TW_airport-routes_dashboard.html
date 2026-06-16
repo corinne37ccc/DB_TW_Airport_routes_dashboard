@@ -156,13 +156,18 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
   .leg-item{font-size:11px}
 }
 
+.map-zm-btn{width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:rgba(253,250,245,.92);font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:var(--font);color:var(--text-2);padding:0}
+.map-zm-btn:hover{background:var(--surface);color:var(--primary-dark)}
+
 /* RESPONSIVE */
 @media(max-width:900px){
   .grid-2{grid-template-columns:1fr}
+  .grid-2>*{min-width:0}
   .summary-grid{grid-template-columns:1fr 1fr}
   .summary-grid-3{grid-template-columns:1fr 1fr}
   .route-filter-layout{grid-template-columns:1fr}
   .route-checkbox-panel{max-height:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+  .route-checkbox-panel.mobile-select{display:block}
   main{padding:16px 12px;gap:16px}
 }
 @media(max-width:600px){
@@ -196,6 +201,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
   <div class="nav-inner">
     <div class="nav-tab active" data-page="national">全國國際航點分析</div>
     <div class="nav-tab" data-page="airports">國際機場航線分析</div>
+    <div class="nav-tab" data-page="country">重點對飛國分析</div>
     <div class="nav-tab" data-page="map">航網地圖</div>
   </div>
 </nav>
@@ -407,6 +413,88 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
   </div>
 </section>
 
+<!-- ══ 重點對飛國分析 ══ -->
+<section class="page" id="page-country">
+  <div class="card" style="padding:14px 20px">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+      <div class="sub-tab-row" id="c-tabs" style="margin-bottom:0">
+        <div class="sub-tab active" data-c="JPN">日本</div>
+        <div class="sub-tab" data-c="CHN">中國（含港澳）</div>
+        <div class="sub-tab" data-c="USA">美國</div>
+        <div class="sub-tab" data-c="KOR">韓國</div>
+        <div class="sub-tab" data-c="VNM">越南</div>
+      </div>
+      <div class="selector-row">
+        <span class="selector-label">年份</span>
+        <select class="form-select" id="c-year"></select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. 地圖 + 航點列表 -->
+  <div class="card">
+    <div class="card-header"><div>
+      <div class="card-title" id="c-map-title">日本 航點分布地圖</div>
+      <div class="card-subtitle" id="c-map-sub">滾輪縮放・拖曳平移，懸停查看機場詳情</div>
+    </div></div>
+    <div style="display:grid;grid-template-columns:3fr 2fr;gap:16px;align-items:stretch">
+      <div id="c-map-wrap" style="position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--border);background:#cce8f4;cursor:grab;max-height:410px">
+        <div id="c-map-tip" style="position:absolute;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px;pointer-events:none;display:none;z-index:20;line-height:1.9;box-shadow:0 4px 14px rgba(4,40,66,.12);max-width:240px;white-space:normal"></div>
+        <div style="position:absolute;bottom:8px;right:8px;z-index:10;display:flex;flex-direction:column;gap:3px">
+          <button id="c-zoom-in" class="map-zm-btn">＋</button>
+          <button id="c-zoom-reset" class="map-zm-btn" style="font-size:10px">重置</button>
+          <button id="c-zoom-out" class="map-zm-btn">－</button>
+        </div>
+        <svg id="c-map-svg" style="width:100%;display:block;aspect-ratio:8/5;max-height:410px"></svg>
+      </div>
+      <div style="overflow-y:auto;min-height:0;max-height:410px;border-radius:var(--radius);border:1px solid var(--border)">
+        <table class="data-table">
+          <thead><tr><th>排名</th><th>航點</th><th>IATA</th><th>載客量（萬）</th><th>服務機場</th></tr></thead>
+          <tbody id="c-map-list-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 堆疊橫條圖 -->
+  <div class="card">
+    <div class="card-header"><div>
+      <div class="card-title" id="c-bar-title">日本 各航點國際機場載客量</div>
+      <div class="card-subtitle">依全國總載客量排序（高到低）</div>
+    </div></div>
+    <div id="c-bar-scroll" style="overflow-y:auto;max-height:640px">
+      <canvas id="c-bar-chart"></canvas>
+    </div>
+    <div style="font-size:11px;color:var(--text-3);margin-top:8px">※ 僅加總桃園、高雄、松山、台中四座國際機場之載客量，不含其他機場。</div>
+  </div>
+
+  <!-- 3. 歷年折線圖 -->
+  <div class="card">
+    <div class="card-header"><div>
+      <div class="card-title" id="c-line-title">日本 各航點歷年載客量（全國）</div>
+      <div class="card-subtitle">勾選航點顯示，2015–2025年</div>
+    </div></div>
+    <div class="route-filter-layout">
+      <div class="route-checkbox-panel" id="c-route-panel"><h4>選擇航點</h4></div>
+      <div class="chart-wrap"><canvas id="c-line-chart" height="300"></canvas></div>
+    </div>
+  </div>
+
+  <!-- 4. 排行榜 -->
+  <div class="card">
+    <div class="card-header"><div>
+      <div class="card-title" id="c-table-title">日本 航點旅客量排行榜（全國）</div>
+      <div class="card-subtitle">依載客人數排序</div>
+    </div></div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th>排名</th><th>航點</th><th>IATA</th><th>飛行架次（次）</th><th>載客量（人）</th><th>YoY</th><th>佔比</th></tr></thead>
+        <tbody id="c-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
 <!-- ══ 航網地圖 ══ -->
 <section class="page" id="page-map">
   <!-- 機場 tabs + 年份選擇（同一列） -->
@@ -551,17 +639,41 @@ const TS = {
 function buildRoutePanel(panelId, allRoutes, selected, onChange) {
   const panel = document.getElementById(panelId);
   panel.innerHTML = '<h4>選擇航點</h4>';
-  allRoutes.forEach((route, i) => {
-    const lbl = document.createElement('label'); lbl.className='route-cb-label';
-    const cb = document.createElement('input'); cb.type='checkbox'; cb.value=route;
-    cb.checked = selected.includes(route);
-    const dot = document.createElement('span'); dot.className='route-cb-dot';
-    dot.style.background = LINE_PAL[i % LINE_PAL.length];
-    lbl.appendChild(cb); lbl.appendChild(dot);
-    lbl.appendChild(document.createTextNode(' ' + route));
-    cb.addEventListener('change', () => onChange(route, cb.checked, i));
-    panel.appendChild(lbl);
-  });
+  if (window.innerWidth <= 900) {
+    panel.classList.add('mobile-select');
+    const sel = document.createElement('select');
+    sel.multiple = true;
+    sel.size = Math.min(allRoutes.length, 6);
+    sel.style.cssText = 'width:100%;font-size:13px;font-family:var(--font);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px 6px;background:var(--surface);color:var(--text);line-height:1.8';
+    allRoutes.forEach((route, i) => {
+      const opt = document.createElement('option');
+      opt.value = route; opt.textContent = route;
+      opt.selected = selected.includes(route);
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', () => {
+      const newSel = new Set([...sel.selectedOptions].map(o => o.value));
+      allRoutes.forEach((route, i) => {
+        const was = selected.includes(route);
+        const now = newSel.has(route);
+        if (was !== now) onChange(route, now, i);
+      });
+    });
+    panel.appendChild(sel);
+  } else {
+    panel.classList.remove('mobile-select');
+    allRoutes.forEach((route, i) => {
+      const lbl = document.createElement('label'); lbl.className='route-cb-label';
+      const cb = document.createElement('input'); cb.type='checkbox'; cb.value=route;
+      cb.checked = selected.includes(route);
+      const dot = document.createElement('span'); dot.className='route-cb-dot';
+      dot.style.background = LINE_PAL[i % LINE_PAL.length];
+      lbl.appendChild(cb); lbl.appendChild(dot);
+      lbl.appendChild(document.createTextNode(' ' + route));
+      cb.addEventListener('change', () => onChange(route, cb.checked, i));
+      panel.appendChild(lbl);
+    });
+  }
 }
 
 // ═══════════════════════════════════════════
@@ -1056,11 +1168,13 @@ function switchPage(pageId, updateHash=true) {
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.toggle('active',t.dataset.page===pageId));
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${pageId}`));
   if (pageId==='map') mapInit();
+  if (pageId==='country') countryInit();
   if (updateHash) {
     const p={};
     if (pageId==='national'&&natYear!==2025) p.year=natYear;
     if (pageId==='airports') { p.ap=currentAp; if(apYear!==2025) p.year=apYear; }
     if (pageId==='map') { p.ap=M_curAp; if(M_curYear!=='2025') p.year=M_curYear; }
+    if (pageId==='country') { p.c=C_country; if(C_year!==2025) p.year=C_year; }
     setPageHash(pageId, p);
   }
 }
@@ -1071,7 +1185,7 @@ function switchPage(pageId, updateHash=true) {
 document.querySelectorAll('.nav-tab').forEach(tab=>{
   tab.addEventListener('click',()=>switchPage(tab.dataset.page));
 });
-document.querySelectorAll('.sub-tab').forEach(tab=>{
+document.querySelectorAll('#airport-sub-tabs .sub-tab').forEach(tab=>{
   tab.addEventListener('click',()=>switchApTab(tab.dataset.ap));
 });
 document.getElementById('nat-year').addEventListener('change',e=>{
@@ -1121,9 +1235,13 @@ async function init() {
     if (params.ap) {
       if (page==='airports') {
         currentAp = params.ap;
-        document.querySelectorAll('.sub-tab').forEach(t=>t.classList.toggle('active',t.dataset.ap===currentAp));
+        document.querySelectorAll('#airport-sub-tabs .sub-tab').forEach(t=>t.classList.toggle('active',t.dataset.ap===currentAp));
       }
       if (page==='map') { M_curAp = params.ap; }
+    }
+    if (page==='country') {
+      if (params.c && C_COUNTRIES[params.c]) C_country=params.c;
+      if (params.year && !isNaN(+params.year)) C_year=+params.year;
     }
 
     // 渲染全國頁
@@ -1151,6 +1269,446 @@ async function init() {
         <button onclick="location.reload()" style="margin-top:16px;padding:10px 24px;background:#042842;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px">重新載入</button>
       </div>`;
   }
+}
+
+// ════════════════════════════════════════════════════════
+// COUNTRY ANALYSIS MODULE（C_ 前綴）
+// ════════════════════════════════════════════════════════
+const C_COUNTRIES = {
+  JPN:{ name:'日本',         iso3:'JPN', numId:392 },
+  CHN:{ name:'中國（含港澳）', iso3:'CHN', numId:156 },
+  USA:{ name:'美國',         iso3:'USA', numId:840 },
+  KOR:{ name:'韓國',         iso3:'KOR', numId:410 },
+  VNM:{ name:'越南',         iso3:'VNM', numId:704 },
+};
+// 各國投影設定（800×500 SVG）
+const C_SVG_W=800, C_SVG_H=500;
+const C_PROJ_CFG = {
+  JPN:{ type:'mercator',  center:[136, 37],    scale:1400, aspect:'16/11' },
+  CHN:{ type:'mercator',  center:[107, 34],    scale:530,  aspect:'4/3'   },
+  USA:{ type:'albersUsa', scale:950,            aspect:'16/9'  },
+  KOR:{ type:'mercator',  center:[128.2, 36.5],scale:3200, aspect:'1/1'   },
+  VNM:{ type:'mercator',  center:[107, 16],    scale:1700, aspect:'2/3'   },
+};
+let C_country='JPN', C_year=2025;
+let C_selectedRoutes={};   // { iso3: [dest,...] }
+let C_admin1Cache={};
+let C_topoCache=null;
+let C_initialized=false;
+
+function C_getRoutesTW(iso3, yr){
+  return DB.tw.filter(r=>r[COL.year]==yr&&r[COL.iso3]===iso3).sort((a,b)=>(b[COL.pax]||0)-(a[COL.pax]||0));
+}
+function C_makeProj(code){
+  const c=C_PROJ_CFG[code];
+  if(c.type==='albersUsa') return d3.geoAlbersUsa().scale(c.scale).translate([C_SVG_W/2,C_SVG_H/2]);
+  return d3.geoMercator().center(c.center).scale(c.scale).translate([C_SVG_W/2,C_SVG_H/2]);
+}
+
+// ─── 1. 國家地圖 ────────────────────────────────────────
+let C_zoomObj=null;
+async function C_renderMap(code, yr){
+  const iso3=C_COUNTRIES[code].iso3;
+  const numId=C_COUNTRIES[code].numId;
+  const cfg=C_PROJ_CFG[code];
+  const svgEl=document.getElementById('c-map-svg');
+  svgEl.style.aspectRatio=cfg.aspect;
+  svgEl.setAttribute('viewBox',`0 0 ${C_SVG_W} ${C_SVG_H}`);
+  const svg=d3.select(svgEl); svg.selectAll('*').remove();
+  svg.append('rect').attr('width',C_SVG_W).attr('height',C_SVG_H).attr('fill','#cce8f4');
+  // 所有內容放進可縮放的群組
+  const g=svg.append('g').attr('id','c-mg');
+  const proj=C_makeProj(code);
+  const pathGen=d3.geoPath(proj);
+  // World topo (cached)
+  if(!C_topoCache) C_topoCache=await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').catch(()=>null);
+  // ① 底圖（不畫目標國邊界 stroke，避免低解析線提前出現）
+  if(C_topoCache){
+    const all=topojson.feature(C_topoCache,C_topoCache.objects.countries).features;
+    const borders=topojson.mesh(C_topoCache,C_topoCache.objects.countries,(a,b)=>a!==b);
+    g.append('g').selectAll('path').data(all).join('path').attr('d',pathGen).attr('fill','#e0e5de').attr('stroke','none');
+    const target=all.filter(f=>+f.id===numId);
+    g.append('g').selectAll('path').data(target).join('path').attr('d',pathGen)
+      .attr('fill','#e8ede4').attr('stroke','none');
+    g.append('path').datum(borders).attr('d',pathGen).attr('fill','none')
+      .attr('stroke','#c8d4c0').attr('stroke-width',0.5).attr('vector-effect','non-scaling-stroke');
+  }
+  // ② 行政區（Admin-1）
+  if(!C_admin1Cache[code]){
+    if(code==='JPN'){
+      C_admin1Cache.JPN=await d3.json('https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson').catch(()=>null);
+    } else if(code==='CHN'||code==='USA'){
+      if(!C_admin1Cache._ne50m)
+        C_admin1Cache._ne50m=await d3.json('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_1_states_provinces.geojson').catch(()=>null);
+      const key=code==='CHN'?'CHN':'USA';
+      C_admin1Cache[code]=C_admin1Cache._ne50m
+        ?{features:C_admin1Cache._ne50m.features.filter(f=>f.properties?.adm0_a3===key)}
+        :null;
+    } else { C_admin1Cache[code]=null; }
+  }
+  const a1=C_admin1Cache[code];
+  if(a1?.features?.length){
+    if(code==='JPN'){
+      // 先用填色覆蓋底層低解析海岸線
+      g.append('g').selectAll('path').data(a1.features).join('path').attr('d',pathGen)
+        .attr('fill','#e8ede4').attr('stroke','#e8ede4').attr('stroke-width',2).attr('stroke-linejoin','round')
+        .attr('vector-effect','non-scaling-stroke');
+    }
+    g.append('g').selectAll('path').data(a1.features).join('path').attr('d',pathGen)
+      .attr('fill','none').attr('stroke','#909090').attr('stroke-width',0.4).attr('stroke-linejoin','round')
+      .attr('vector-effect','non-scaling-stroke');
+  }
+  // ③ 國界線畫在最上層（覆蓋行政區線）
+  if(C_topoCache){
+    const allTop=topojson.feature(C_topoCache,C_topoCache.objects.countries).features;
+    const targetTop=allTop.filter(f=>+f.id===numId);
+    g.append('g').selectAll('path').data(targetTop).join('path').attr('d',pathGen)
+      .attr('fill','none').attr('stroke','#707070').attr('stroke-width',0.8).attr('stroke-linejoin','round')
+      .attr('vector-effect','non-scaling-stroke');
+  }
+  // 航點圓點（小點先畫，大點在最上層）
+  const routes=C_getRoutesTW(iso3,yr);
+  const labelLimit=routes.length<=15?routes.length:12;
+  const wrap=document.getElementById('c-map-wrap');
+  const tip=document.getElementById('c-map-tip');
+  const sorted=[...routes].sort((a,b)=>(a[COL.pax]||0)-(b[COL.pax]||0));
+  sorted.forEach(r=>{
+    const iata=r[COL.iata];
+    if(!M_COORDS[iata])return;
+    const[lat,lon]=M_COORDS[iata];
+    let pt; try{pt=proj([lon,lat]);}catch(e){return;}
+    if(!pt||isNaN(pt[0])||isNaN(pt[1]))return;
+    const t=M_getTier(r[COL.pax]||0);
+    const rPx=t.r*0.75;
+    g.append('circle').attr('cx',pt[0]).attr('cy',pt[1]).attr('r',rPx).attr('data-r',rPx)
+      .attr('fill',t.fill).attr('stroke',t.stroke).attr('stroke-width',1.2)
+      .style('cursor','pointer')
+      .on('mouseenter',function(ev){
+        const fn=v=>v==null?'—':Number(v).toLocaleString('zh-TW');
+        const tpePax=DB.tpe.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const khhPax=DB.khh.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const tsaPax=DB.tsa.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const rmqPax=DB.rmq.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const apRows=[
+          tpePax?`<div class="map-tip-row">桃園 TPE：<span class="map-tip-val">${fn(tpePax)} 人</span></div>`:'',
+          khhPax?`<div class="map-tip-row">高雄 KHH：<span class="map-tip-val">${fn(khhPax)} 人</span></div>`:'',
+          tsaPax?`<div class="map-tip-row">松山 TSA：<span class="map-tip-val">${fn(tsaPax)} 人</span></div>`:'',
+          rmqPax?`<div class="map-tip-row">台中 RMQ：<span class="map-tip-val">${fn(rmqPax)} 人</span></div>`:'',
+        ].join('');
+        tip.innerHTML=`<div class="map-tip-title">${r[COL.dest]} <span style="color:#9AB2BC;font-size:11px">(${iata})</span></div>
+<div class="map-tip-sub">${r[COL.airport]||''}・${r[COL.country]||''}</div>
+<div class="map-tip-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px">全國載客：<span class="map-tip-val">${fn(r[COL.pax])} 人</span></div>
+<div class="map-tip-row">載客率：<span class="map-tip-val">${r[COL.lf]!=null?r[COL.lf].toFixed(1)+'%':'—'}</span></div>
+${apRows}
+<div class="map-tip-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px">飛行架次：<span class="map-tip-val">${fn(r[COL.flt])} 次</span></div>`;
+        tip.style.display='block';
+        const rc=wrap.getBoundingClientRect();
+        let lx=ev.clientX-rc.left+12,ly=ev.clientY-rc.top-10;
+        if(lx+(tip.offsetWidth||240)+10>rc.width)lx=ev.clientX-rc.left-(tip.offsetWidth||240)-10;
+        if(ly+(tip.offsetHeight||120)>rc.height)ly=ev.clientY-rc.top-(tip.offsetHeight||120)-5;
+        tip.style.left=lx+'px';tip.style.top=ly+'px';
+      })
+      .on('mouseleave',()=>{tip.style.display='none';});
+  });
+  // 標籤 — 預先收集所有圓點位置，距離過近者提高 minK；碰撞偵測決定擺放方向
+  const allDotPts=[];
+  const dotPtMap={};
+  routes.forEach(r=>{
+    const iata=r[COL.iata]; if(!M_COORDS[iata])return;
+    const[lat,lon]=M_COORDS[iata]; let p; try{p=proj([lon,lat]);}catch(e){return;}
+    if(p&&!isNaN(p[0]))dotPtMap[iata]=p;
+  });
+  const placedBoxes=[];
+  const CHW=11;
+  function cBoxOvlp(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
+  routes.forEach((r,idx)=>{
+    const iata=r[COL.iata];
+    if(!M_COORDS[iata])return;
+    const[lat,lon]=M_COORDS[iata];
+    let pt; try{pt=proj([lon,lat]);}catch(e){return;}
+    if(!pt||isNaN(pt[0])||isNaN(pt[1]))return;
+    const t=M_getTier(r[COL.pax]||0);
+    const rPx=t.r*0.75;
+    const lw=r[COL.dest].length*CHW, lh=13;
+    // 與所有其他圓點的最近距離 → 決定標籤最早能在幾倍縮放時出現
+    let nearDist=Infinity;
+    Object.entries(dotPtMap).forEach(([k,p])=>{
+      if(k===iata)return;
+      const d=Math.hypot(pt[0]-p[0],pt[1]-p[1]);
+      if(d<nearDist)nearDist=d;
+    });
+    const nearMinK = nearDist<6?7.0 : nearDist<12?5.0 : nearDist<20?3.5 : 0;
+    const baseK=idx<5?1.0:idx<12?1.8:3.0;
+    const cands=[
+      {dx:rPx+3,    dy:4},
+      {dx:rPx+3,    dy:-rPx},
+      {dx:-rPx-lw-3,dy:4},
+      {dx:rPx+3,    dy:rPx+14},
+      {dx:-lw/2,    dy:-rPx-5},
+      {dx:-lw/2,    dy:rPx+15},
+      {dx:-rPx-lw-3,dy:-rPx},
+      {dx:-rPx-lw-3,dy:rPx+14},
+      {dx:-lw/2,    dy:-rPx-20},
+      {dx:-lw/2,    dy:rPx+28},
+      {dx:rPx+3,    dy:-rPx-16},
+      {dx:rPx+3,    dy:rPx+28},
+    ];
+    let placed=null;
+    for(const c of cands){
+      const box={x:pt[0]+c.dx-1,y:pt[1]+c.dy-lh,w:lw+2,h:lh+2};
+      if(!placedBoxes.some(pb=>cBoxOvlp(pb,box))){placed=c;placedBoxes.push(box);break;}
+    }
+    if(!placed)placed=cands[0];
+    const minK=Math.max(placed?baseK:baseK+0.8, nearMinK);
+    g.append('text').attr('class','c-lbl').attr('data-mink',minK)
+      .attr('data-dx',placed.dx).attr('data-dy',placed.dy)
+      .attr('x',pt[0]).attr('y',pt[1])
+      .attr('dx',placed.dx).attr('dy',placed.dy)
+      .attr('font-size',11).attr('font-weight','500').attr('fill','#1a1a1a')
+      .attr('stroke','#e8ede4').attr('stroke-width',2).attr('paint-order','stroke')
+      .attr('pointer-events','none')
+      .attr('opacity',minK<=1.0?1:0)
+      .text(r[COL.dest]);
+  });
+  // Zoom — 平移/縮放 + 動態顯示標籤
+  svg.on('click',()=>{tip.style.display='none';});
+  C_zoomObj=d3.zoom().scaleExtent([0.5,12]).on('zoom',ev=>{
+    g.attr('transform',ev.transform);
+    const k=ev.transform.k;
+    const sk=Math.sqrt(k);
+    g.selectAll('circle')
+      .attr('r',function(){return +d3.select(this).attr('data-r')/sk;})
+      .attr('stroke-width',1.2/sk);
+    g.selectAll('text.c-lbl')
+      .attr('opacity',function(){return k>=(+d3.select(this).attr('data-mink'))?1:0;})
+      .attr('font-size',11/sk)
+      .attr('stroke-width',2/sk)
+      .attr('dx',function(){return +d3.select(this).attr('data-dx')/sk;})
+      .attr('dy',function(){return +d3.select(this).attr('data-dy')/sk;});
+  });
+  svg.call(C_zoomObj).on('dblclick.zoom',null);
+  document.getElementById('c-zoom-in').onclick=()=>svg.transition().duration(300).call(C_zoomObj.scaleBy,1.6);
+  document.getElementById('c-zoom-out').onclick=()=>svg.transition().duration(300).call(C_zoomObj.scaleBy,1/1.6);
+  document.getElementById('c-zoom-reset').onclick=()=>svg.transition().duration(300).call(C_zoomObj.transform,d3.zoomIdentity);
+}
+
+// ─── 1b. 右側航點列表 ─────────────────────────────────
+function C_renderMapList(code, yr){
+  const iso3=C_COUNTRIES[code].iso3;
+  const routes=C_getRoutesTW(iso3,yr);
+  const tbody=document.getElementById('c-map-list-body');tbody.innerHTML='';
+  const b=(ap,v)=>v?`<span style="background:${AP_COLORS[ap]};color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;margin:1px;display:inline-block">${ap.toUpperCase()}</span>`:'';
+  routes.forEach((r,i)=>{
+    const tpePax=DB.tpe.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+    const khhPax=DB.khh.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+    const tsaPax=DB.tsa.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+    const rmqPax=DB.rmq.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+    tbody.innerHTML+=`<tr>
+      <td><span class="rank-badge${i<3?' top3':''}">${i+1}</span></td>
+      <td style="text-align:left">${r[COL.dest]||'—'}</td>
+      <td>${r[COL.iata]||'—'}</td>
+      <td class="td-num">${fmtN(toWan(r[COL.pax]||0),1)}</td>
+      <td style="white-space:nowrap">${b('tpe',tpePax)+b('khh',khhPax)+b('tsa',tsaPax)+b('rmq',rmqPax)}</td>
+    </tr>`;
+  });
+}
+
+// ─── 2. 堆疊橫條圖 ────────────────────────────────────
+function C_renderBar(code, yr){
+  const iso3=C_COUNTRIES[code].iso3;
+  const routes=C_getRoutesTW(iso3,yr);
+  const barData=routes.map(r=>{
+    const dest=r[COL.dest];
+    const tpe=DB.tpe.find(x=>x[COL.year]==yr&&x[COL.dest]===dest)?.[COL.pax]||0;
+    const khh=DB.khh.find(x=>x[COL.year]==yr&&x[COL.dest]===dest)?.[COL.pax]||0;
+    const tsa=DB.tsa.find(x=>x[COL.year]==yr&&x[COL.dest]===dest)?.[COL.pax]||0;
+    const rmq=DB.rmq.find(x=>x[COL.year]==yr&&x[COL.dest]===dest)?.[COL.pax]||0;
+    return{dest,tpe,khh,tsa,rmq,total:tpe+khh+tsa+rmq};
+  });
+  // 動態高度
+  const canvas=document.getElementById('c-bar-chart');
+  canvas.style.height=Math.max(320,barData.length*22)+'px';
+  canvas.style.width='100%';
+  // 末端標籤 plugin
+  const totals=barData.map(d=>toWan(d.total));
+  const barTotPlugin={id:'cBarTot',afterDatasetsDraw(chart){
+    const{ctx,scales}=chart;if(!scales.x)return;
+    for(let i=0;i<barData.length;i++){
+      const v=totals[i];if(!v)continue;
+      const meta=chart.getDatasetMeta(0);if(!meta.data[i])continue;
+      const xPx=scales.x.getPixelForValue(v);
+      const yPx=meta.data[i].y;
+      ctx.save();ctx.fillStyle='#374151';ctx.font='11px "Noto Sans TC",sans-serif';
+      ctx.textAlign='left';ctx.textBaseline='middle';
+      ctx.fillText(fmtN(toWan(barData.reduce((s,d,j)=>j===i?d.total:s,0)),1)+'萬',xPx+5,yPx);
+      ctx.restore();
+    }
+  }};
+  const ex=Chart.getChart('c-bar-chart');if(ex)ex.destroy();
+  new Chart(canvas,{
+    type:'bar', plugins:[barTotPlugin],
+    data:{
+      labels:barData.map(d=>d.dest),
+      datasets:[
+        {label:'桃園 TPE',backgroundColor:AP_COLORS.tpe,borderRadius:2,data:barData.map(d=>toWan(d.tpe))},
+        {label:'高雄 KHH',backgroundColor:AP_COLORS.khh,borderRadius:2,data:barData.map(d=>toWan(d.khh))},
+        {label:'松山 TSA',backgroundColor:AP_COLORS.tsa,borderRadius:2,data:barData.map(d=>toWan(d.tsa))},
+        {label:'台中 RMQ',backgroundColor:AP_COLORS.rmq,borderRadius:2,data:barData.map(d=>toWan(d.rmq))},
+      ]
+    },
+    options:{
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      layout:{padding:{right:70}},
+      plugins:{
+        legend:{position:'top',labels:{boxWidth:12,padding:12}},
+        tooltip:{...TS,callbacks:{label:c=>` ${c.dataset.label}: ${fmtN(c.parsed.x,1)} 萬人次`}}
+      },
+      scales:{
+        x:{stacked:true,grid:{color:'rgba(0,0,0,.05)'},ticks:{callback:v=>v+'萬'}},
+        y:{stacked:true,grid:{display:false},ticks:{font:{size:11}}}
+      }
+    }
+  });
+}
+
+// ─── 3. 歷年折線圖 ────────────────────────────────────
+function C_buildLinePanel(code, yr){
+  const iso3=C_COUNTRIES[code].iso3;
+  const allRoutes=[...new Set(DB.tw.filter(r=>r[COL.iso3]===iso3).map(r=>r[COL.dest]))];
+  allRoutes.sort((a,b)=>{
+    const ra=DB.tw.find(r=>r[COL.year]==yr&&r[COL.dest]===a&&r[COL.iso3]===iso3);
+    const rb=DB.tw.find(r=>r[COL.year]==yr&&r[COL.dest]===b&&r[COL.iso3]===iso3);
+    return (rb?.[COL.pax]||0)-(ra?.[COL.pax]||0);
+  });
+  // 預設前3
+  if(!C_selectedRoutes[code]) C_selectedRoutes[code]=allRoutes.slice(0,3);
+  const panel=document.getElementById('c-route-panel');
+  panel.innerHTML='<h4>選擇航點</h4>';
+  if(window.innerWidth<=900){
+    panel.classList.add('mobile-select');
+    const sel=document.createElement('select');
+    sel.multiple=true; sel.size=Math.min(allRoutes.length,6);
+    sel.style.cssText='width:100%;font-size:13px;font-family:var(--font);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px 6px;background:var(--surface);color:var(--text);line-height:1.8';
+    allRoutes.forEach(dest=>{
+      const opt=document.createElement('option');
+      opt.value=dest; opt.textContent=dest;
+      opt.selected=C_selectedRoutes[code].includes(dest);
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change',()=>{
+      const newSel=new Set([...sel.selectedOptions].map(o=>o.value));
+      const prev=[...C_selectedRoutes[code]];
+      allRoutes.forEach(dest=>{
+        const was=prev.includes(dest), now=newSel.has(dest);
+        if(was&&!now) C_selectedRoutes[code]=C_selectedRoutes[code].filter(d=>d!==dest);
+        else if(!was&&now) C_selectedRoutes[code].push(dest);
+      });
+      C_renderLine(code,C_year);
+    });
+    panel.appendChild(sel);
+  } else {
+    panel.classList.remove('mobile-select');
+    allRoutes.forEach((dest,i)=>{
+      const lbl=document.createElement('label');lbl.className='route-cb-label';
+      const cb=document.createElement('input');cb.type='checkbox';cb.value=dest;
+      cb.checked=C_selectedRoutes[code].includes(dest);
+      const dot=document.createElement('span');dot.className='route-cb-dot';
+      dot.style.background=LINE_PAL[i%LINE_PAL.length];
+      lbl.appendChild(cb);lbl.appendChild(dot);lbl.appendChild(document.createTextNode(' '+dest));
+      cb.addEventListener('change',()=>{
+        if(cb.checked){if(!C_selectedRoutes[code].includes(dest))C_selectedRoutes[code].push(dest);}
+        else C_selectedRoutes[code]=C_selectedRoutes[code].filter(d=>d!==dest);
+        C_renderLine(code,C_year);
+      });
+      panel.appendChild(lbl);
+    });
+  }
+}
+function C_renderLine(code, yr){
+  const iso3=C_COUNTRIES[code].iso3;
+  const allRoutes=[...new Set(DB.tw.filter(r=>r[COL.iso3]===iso3).map(r=>r[COL.dest]))];
+  allRoutes.sort((a,b)=>{
+    const ra=DB.tw.find(r=>r[COL.year]==yr&&r[COL.dest]===a&&r[COL.iso3]===iso3);
+    const rb=DB.tw.find(r=>r[COL.year]==yr&&r[COL.dest]===b&&r[COL.iso3]===iso3);
+    return (rb?.[COL.pax]||0)-(ra?.[COL.pax]||0);
+  });
+  const sel=C_selectedRoutes[code]||[];
+  const datasets=sel.map(dest=>{
+    const i=allRoutes.indexOf(dest);
+    return{
+      label:dest,
+      data:YEARS.map(y=>{const r=DB.tw.find(d=>d[COL.year]==y&&d[COL.dest]===dest&&d[COL.iso3]===iso3);return r?toWan(r[COL.pax]||0):null;}),
+      borderColor:LINE_PAL[i>=0?i%LINE_PAL.length:0],backgroundColor:'transparent',
+      borderWidth:2,pointRadius:3,tension:0.4,spanGaps:true
+    };
+  });
+  const ex=Chart.getChart('c-line-chart');if(ex)ex.destroy();
+  new Chart(document.getElementById('c-line-chart'),{
+    type:'line',data:{labels:YEARS,datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{position:'top',labels:{boxWidth:12,padding:10,font:{size:11}}},tooltip:{...TS,callbacks:{label:c=>c.parsed.y!=null?` ${c.dataset.label}: ${fmtN(c.parsed.y,1)} 萬人次`:null}}},
+      scales:{y:{beginAtZero:true,grid:{color:'rgba(0,0,0,.05)'},ticks:{callback:v=>v+'萬'}},x:{grid:{display:false}}}
+    }
+  });
+}
+
+// ─── 4. 排行榜 ─────────────────────────────────────────
+function C_renderTable(code, yr){
+  const iso3=C_COUNTRIES[code].iso3;
+  const routes=C_getRoutesTW(iso3,yr);
+  const prevRoutes=C_getRoutesTW(iso3,yr-1);
+  const totalPax=routes.reduce((s,r)=>s+(r[COL.pax]||0),0);
+  const tbody=document.getElementById('c-table-body');tbody.innerHTML='';
+  routes.forEach((r,i)=>{
+    const prev=prevRoutes.find(p=>p[COL.dest]===r[COL.dest]);
+    const share=totalPax?((r[COL.pax]||0)/totalPax*100).toFixed(1)+'%':'—';
+    tbody.innerHTML+=`<tr>
+      <td><span class="rank-badge${i<3?' top3':''}">${i+1}</span></td>
+      <td>${r[COL.dest]||'—'}</td><td>${r[COL.iata]||'—'}</td>
+      <td class="td-num">${fmtN(r[COL.flt])}</td>
+      <td class="td-num">${fmtN(r[COL.pax])}</td>
+      <td>${yoyCell(r[COL.pax]||0,prev?.[COL.pax]||0)}</td>
+      <td class="td-num">${share}</td>
+    </tr>`;
+  });
+}
+
+// ─── 主渲染入口 ──────────────────────────────────────────
+function C_updateUI(code, yr){
+  const name=C_COUNTRIES[code].name;
+  document.getElementById('c-map-title').textContent=`${name} 航點分布地圖`;
+  document.getElementById('c-map-sub').textContent=`${yr}年，全國出發航點`;
+  document.getElementById('c-bar-title').textContent=`${name} 各航點國際機場載客量（${yr}年）`;
+  document.getElementById('c-line-title').textContent=`${name} 各航點歷年載客量（全國）`;
+  document.getElementById('c-table-title').textContent=`${name} 航點旅客量排行榜（${yr}年，全國）`;
+}
+async function C_render(code, yr){
+  C_country=code;C_year=yr;
+  document.querySelectorAll('#c-tabs .sub-tab').forEach(b=>b.classList.toggle('active',b.dataset.c===code));
+  C_updateUI(code,yr);
+  await C_renderMap(code,yr);
+  C_renderMapList(code,yr);
+  C_renderBar(code,yr);
+  C_buildLinePanel(code,yr);
+  C_renderLine(code,yr);
+  C_renderTable(code,yr);
+}
+function countryInit(){
+  if(!C_initialized){
+    C_initialized=true;
+    populateYearSelect('c-year');
+    document.querySelectorAll('#c-tabs .sub-tab').forEach(btn=>{
+      btn.addEventListener('click',()=>C_render(btn.dataset.c, C_year));
+    });
+    document.getElementById('c-year').addEventListener('change',e=>{
+      C_year=+e.target.value;
+      C_render(C_country,C_year);
+      setPageHash('country',{c:C_country,...(C_year!==2025?{year:C_year}:{})});
+    });
+  }
+  C_render(C_country,C_year);
 }
 
 // ════════════════════════════════════════════════════════
@@ -1298,7 +1856,7 @@ function M_draw(){
     .attr('font-size',16.5/M_curK).attr('font-weight','600').attr('fill',M_TXT)
     .attr('stroke',M_HALO).attr('stroke-width',2.5/M_curK).attr('paint-order','stroke').attr('pointer-events','none')
     .text(M_AP_LBL[M_curAp]);
-  const entries=Object.entries(yd).filter(([c])=>M_COORDS[c]).sort((a,b)=>b[1].p-a[1].p);
+  const entries=Object.entries(yd).filter(([c])=>M_COORDS[c]).sort((a,b)=>a[1].p-b[1].p);
   entries.forEach(([code,info])=>{
     const [lat,lon]=M_COORDS[code];
     const ls=M_getLineStyle(info.p,M_curAp);

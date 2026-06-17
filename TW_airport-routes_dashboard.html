@@ -1421,8 +1421,38 @@ ${apRows}
         if(ly+(tip.offsetHeight||120)>rc.height)ly=ev.clientY-rc.top-(tip.offsetHeight||120)-5;
         tip.style.left=lx+'px';tip.style.top=ly+'px';
       })
-      .on('mouseleave',()=>{tip.style.display='none';});
+      .on('mouseleave',()=>{tip.style.display='none';})
+      .on('touchstart',function(ev){
+        ev.stopPropagation();
+        const fn=v=>v==null?'—':Number(v).toLocaleString('zh-TW');
+        const tpePax=DB.tpe.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const khhPax=DB.khh.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const tsaPax=DB.tsa.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const rmqPax=DB.rmq.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
+        const apRows=[
+          tpePax?`<div class="map-tip-row">桃園 TPE：<span class="map-tip-val">${fn(tpePax)} 人</span></div>`:'',
+          khhPax?`<div class="map-tip-row">高雄 KHH：<span class="map-tip-val">${fn(khhPax)} 人</span></div>`:'',
+          tsaPax?`<div class="map-tip-row">松山 TSA：<span class="map-tip-val">${fn(tsaPax)} 人</span></div>`:'',
+          rmqPax?`<div class="map-tip-row">台中 RMQ：<span class="map-tip-val">${fn(rmqPax)} 人</span></div>`:'',
+        ].join('');
+        tip.innerHTML=`<div class="map-tip-title">${r[COL.dest]} <span style="color:#9AB2BC;font-size:11px">(${iata})</span></div>
+<div class="map-tip-sub">${r[COL.airport]||''}・${r[COL.country]||''}</div>
+<div class="map-tip-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px">全國載客：<span class="map-tip-val">${fn(r[COL.pax])} 人</span></div>
+<div class="map-tip-row">載客率：<span class="map-tip-val">${r[COL.lf]!=null?r[COL.lf].toFixed(1)+'%':'—'}</span></div>
+${apRows}
+<div class="map-tip-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px">飛行架次：<span class="map-tip-val">${fn(r[COL.flt])} 次</span></div>`;
+        tip.style.display='block';
+        const tc=ev.touches[0];
+        const rc=wrap.getBoundingClientRect();
+        let lx=tc.clientX-rc.left+12,ly=tc.clientY-rc.top-10;
+        if(lx+(tip.offsetWidth||240)+10>rc.width)lx=tc.clientX-rc.left-(tip.offsetWidth||240)-10;
+        if(ly+(tip.offsetHeight||120)>rc.height)ly=tc.clientY-rc.top-(tip.offsetHeight||120)-5;
+        tip.style.left=lx+'px';tip.style.top=ly+'px';
+      },{passive:true});
   });
+  svg.on('touchstart',function(ev){
+    if(ev.target.tagName!=='circle') tip.style.display='none';
+  },{passive:true});
   // 標籤 — 預先收集所有圓點位置，距離過近者提高 minK；碰撞偵測決定擺放方向
   const allDotPts=[];
   const dotPtMap={};

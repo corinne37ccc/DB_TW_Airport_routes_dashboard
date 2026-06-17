@@ -158,11 +158,13 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
 
 .map-zm-btn{width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:rgba(253,250,245,.92);font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:var(--font);color:var(--text-2);padding:0}
 .map-zm-btn:hover{background:var(--surface);color:var(--primary-dark)}
+.c-map-list-grid{display:grid;grid-template-columns:3fr 2fr;gap:16px;align-items:stretch}
 
 /* RESPONSIVE */
 @media(max-width:900px){
   .grid-2{grid-template-columns:1fr}
   .grid-2>*{min-width:0}
+  .c-map-list-grid{grid-template-columns:1fr}
   .summary-grid{grid-template-columns:1fr 1fr}
   .summary-grid-3{grid-template-columns:1fr 1fr}
   .route-filter-layout{grid-template-columns:1fr}
@@ -192,7 +194,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
   <div class="header-inner">
     <div class="header-title">
       <h1>台灣機場航線統計儀表板</h1>
-      <span>Taiwan Airport Routes Dashboard · 民航局表39</span>
+      <span>Taiwan Airport Routes Dashboard</span>
     </div>
   </div>
 </header>
@@ -283,7 +285,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
   <div class="grid-2">
     <div class="card">
       <div class="card-header"><div><div class="card-title" id="nat-country-title">目的地國家/地區航點數</div><div class="card-subtitle">依航點數高到低排列</div></div></div>
-      <div class="chart-wrap"><canvas id="chart-country-bar" height="360"></canvas></div>
+      <div id="country-bar-scroll" style="overflow-y:auto;max-height:360px"><div class="chart-wrap"><canvas id="chart-country-bar"></canvas></div></div>
     </div>
     <div class="card">
       <div class="card-header"><div><div class="card-title" id="nat-region-title">地區別航點數佔比</div><div class="card-subtitle">按地理分區</div></div></div>
@@ -419,7 +421,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
       <div class="sub-tab-row" id="c-tabs" style="margin-bottom:0">
         <div class="sub-tab active" data-c="JPN">日本</div>
-        <div class="sub-tab" data-c="CHN">中國（含港澳）</div>
+        <div class="sub-tab" data-c="CHN">中國</div>
         <div class="sub-tab" data-c="USA">美國</div>
         <div class="sub-tab" data-c="KOR">韓國</div>
         <div class="sub-tab" data-c="VNM">越南</div>
@@ -437,7 +439,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
       <div class="card-title" id="c-map-title">日本 航點分布地圖</div>
       <div class="card-subtitle" id="c-map-sub">滾輪縮放・拖曳平移，懸停查看機場詳情</div>
     </div></div>
-    <div style="display:grid;grid-template-columns:3fr 2fr;gap:16px;align-items:stretch">
+    <div class="c-map-list-grid">
       <div id="c-map-wrap" style="position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--border);background:#cce8f4;cursor:grab;max-height:410px">
         <div id="c-map-tip" style="position:absolute;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px;pointer-events:none;display:none;z-index:20;line-height:1.9;box-shadow:0 4px 14px rgba(4,40,66,.12);max-width:240px;white-space:normal"></div>
         <div style="position:absolute;bottom:8px;right:8px;z-index:10;display:flex;flex-direction:column;gap:3px">
@@ -460,7 +462,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
   <div class="card">
     <div class="card-header"><div>
       <div class="card-title" id="c-bar-title">日本 各航點國際機場載客量</div>
-      <div class="card-subtitle">依全國總載客量排序（高到低）</div>
+      <div class="card-subtitle" id="c-bar-sub">依全國總載客量排序（高到低）</div>
     </div></div>
     <div id="c-bar-scroll" style="overflow-y:auto;max-height:640px">
       <canvas id="c-bar-chart"></canvas>
@@ -484,7 +486,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
   <div class="card">
     <div class="card-header"><div>
       <div class="card-title" id="c-table-title">日本 航點旅客量排行榜（全國）</div>
-      <div class="card-subtitle">依載客人數排序</div>
+      <div class="card-subtitle" id="c-table-sub">依載客人數排序</div>
     </div></div>
     <div class="table-scroll">
       <table class="data-table">
@@ -541,7 +543,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
 
 <footer>
   資料來源：交通部民用航空局民航統計月報（表39）｜資料年份：2015–2025年（各年1月至12月累計）<br>
-  Taiwan Airport Routes Dashboard · 僅供參考，以官方公告數字為準
+  作者：Corinne Lin｜Taiwan Airport Routes Dashboard · 僅供參考，以官方公告數字為準
 </footer>
 
 <script>
@@ -803,16 +805,27 @@ function renderCountryAndRegion(yr) {
   const countryMap = {};
   rows.forEach(r=>{ const c=r[COL.country]||'其他'; countryMap[c]=(countryMap[c]||0)+1; });
   const cEntries = Object.entries(countryMap).sort((a,b)=>b[1]-a[1]);
+  const cbCanvas = document.getElementById('chart-country-bar');
+  cbCanvas.style.height = Math.max(220, cEntries.length * 26) + 'px';
+  const hasDLcb = !!window.ChartDataLabels;
   new Chart(getOrDestroy('chart-country-bar'), {
     type:'bar',
+    plugins: hasDLcb ? [ChartDataLabels] : [],
     data:{
       labels:cEntries.map(e=>e[0]),
       datasets:[{label:'航點數',data:cEntries.map(e=>e[1]),backgroundColor:'#7192A1',borderRadius:3}]
     },
     options:{
       indexAxis:'y',responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{display:false},tooltip:{...TS,callbacks:{label:c=>` ${c.parsed.x} 個航點`}}},
-      scales:{x:{grid:{color:'rgba(0,0,0,.05)'},ticks:{stepSize:1}},y:{grid:{display:false},ticks:{font:{size:11}}}}
+      plugins:{
+        legend:{display:false},
+        tooltip:{...TS,callbacks:{label:c=>` ${c.parsed.x} 個航點`}},
+        ...(hasDLcb?{datalabels:{anchor:'end',align:'end',formatter:v=>v,font:{size:10,weight:'600'},color:'#555',offset:4}}:{})
+      },
+      scales:{
+        x:{grid:{color:'rgba(0,0,0,.05)'},ticks:{stepSize:1},max:Math.ceil(Math.max(...cEntries.map(e=>e[1]))*1.18)},
+        y:{grid:{display:false},ticks:{font:{size:11}}}
+      }
     }
   });
 
@@ -1276,7 +1289,7 @@ async function init() {
 // ════════════════════════════════════════════════════════
 const C_COUNTRIES = {
   JPN:{ name:'日本',         iso3:'JPN', numId:392 },
-  CHN:{ name:'中國（含港澳）', iso3:'CHN', numId:156 },
+  CHN:{ name:'中國', iso3:'CHN', numId:156 },
   USA:{ name:'美國',         iso3:'USA', numId:840 },
   KOR:{ name:'韓國',         iso3:'KOR', numId:410 },
   VNM:{ name:'越南',         iso3:'VNM', numId:704 },
@@ -1438,6 +1451,8 @@ ${apRows}
       if(d<nearDist)nearDist=d;
     });
     const nearMinK = nearDist<6?7.0 : nearDist<12?5.0 : nearDist<20?3.5 : 0;
+    // 排名前段的航點不因鄰近而被壓制：碰撞偵測已處理標籤位置
+    const effNearMinK = idx<5 ? Math.min(nearMinK, 2.5) : idx<10 ? Math.min(nearMinK, 4.0) : nearMinK;
     const baseK=idx<5?1.0:idx<12?1.8:3.0;
     const cands=[
       {dx:rPx+3,    dy:4},
@@ -1459,7 +1474,7 @@ ${apRows}
       if(!placedBoxes.some(pb=>cBoxOvlp(pb,box))){placed=c;placedBoxes.push(box);break;}
     }
     if(!placed)placed=cands[0];
-    const minK=Math.max(placed?baseK:baseK+0.8, nearMinK);
+    const minK=Math.max(placed?baseK:baseK+0.8, effNearMinK);
     g.append('text').attr('class','c-lbl').attr('data-mink',minK)
       .attr('data-dx',placed.dx).attr('data-dy',placed.dy)
       .attr('x',pt[0]).attr('y',pt[1])
@@ -1680,9 +1695,11 @@ function C_updateUI(code, yr){
   const name=C_COUNTRIES[code].name;
   document.getElementById('c-map-title').textContent=`${name} 航點分布地圖`;
   document.getElementById('c-map-sub').textContent=`${yr}年，全國出發航點`;
-  document.getElementById('c-bar-title').textContent=`${name} 各航點國際機場載客量（${yr}年）`;
+  document.getElementById('c-bar-title').textContent=`${name} 各航點國際機場載客量`;
+  document.getElementById('c-bar-sub').textContent=`${yr}年・依全國總載客量排序（高到低）`;
   document.getElementById('c-line-title').textContent=`${name} 各航點歷年載客量（全國）`;
-  document.getElementById('c-table-title').textContent=`${name} 航點旅客量排行榜（${yr}年，全國）`;
+  document.getElementById('c-table-title').textContent=`${name} 航點旅客量排行榜（全國）`;
+  document.getElementById('c-table-sub').textContent=`${yr}年・依載客人數排序`;
 }
 async function C_render(code, yr){
   C_country=code;C_year=yr;

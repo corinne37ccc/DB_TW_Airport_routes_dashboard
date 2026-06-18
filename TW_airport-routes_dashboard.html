@@ -510,14 +510,7 @@ footer{text-align:center;padding:20px 24px;font-size:12px;color:var(--text-3);bo
       </div>
       <div id="map-year-row">
         <label for="map-year-sel">年份</label>
-        <select id="map-year-sel">
-          <option value="2025" selected>2025</option><option value="2024">2024</option>
-          <option value="2023">2023</option><option value="2022">2022</option>
-          <option value="2021">2021</option><option value="2020">2020</option>
-          <option value="2019">2019</option><option value="2018">2018</option>
-          <option value="2017">2017</option><option value="2016">2016</option>
-          <option value="2015">2015</option>
-        </select>
+        <select id="map-year-sel"></select>
       </div>
     </div>
   </div>
@@ -557,6 +550,8 @@ const SHEETS = {
   tsa: { id:'185QNUuy7xzCbykFUcCNXYDjlPbGoedoWn8luMKmMh90', sheet:'長格式資料' },
   rmq: { id:'1_I8j2g_WbMxB0kUxjmyTQlct5uHMkr0WBDkZ3yDgGjM', sheet:'長格式資料' },
 };
+const LATEST_YEAR = 2025;   // ← 更新資料時只需改這裡
+const BASE_YEAR   = 2019;   // ← 疫情基準年（成長比較用）
 const YEARS = [2015,2016,2017,2018,2019,2020,2021,2022,2023,2024,2025];
 const COL = {
   dest:'航點', airport:'機場名稱', iata:'IATA Code',
@@ -586,7 +581,7 @@ const LINE_PAL   = ['#042842','#C86647','#7192A1','#C08E66','#2E5F78','#9A5535',
 // STATE
 // ═══════════════════════════════════════════
 const DB = { tw:[], tpe:[], khh:[], tsa:[], rmq:[] };
-let natYear = 2025, apYear = 2025, currentAp = 'tpe';
+let natYear = LATEST_YEAR, apYear = LATEST_YEAR, currentAp = 'tpe';
 let natSelectedRoutes = [], apTableSearch = '';
 const apSelectedRoutes = { tpe:[], khh:[], tsa:[], rmq:[] };
 let cmpPie1Route = '', cmpPie2Route = '';
@@ -618,7 +613,7 @@ const apRoute   = (ap, yr, dest) => DB[ap].find(r => r[COL.year]==yr && r[COL.de
 function getTop5Routes(yr) {
   return twByYear(yr).sort((a,b)=>(b[COL.pax]||0)-(a[COL.pax]||0)).slice(0,5).map(r=>r[COL.dest]);
 }
-function populateYearSelect(elId, defaultVal=2025) {
+function populateYearSelect(elId, defaultVal=LATEST_YEAR) {
   const el = document.getElementById(elId); el.innerHTML='';
   [...YEARS].reverse().forEach(y => {
     const o = document.createElement('option');
@@ -628,6 +623,30 @@ function populateYearSelect(elId, defaultVal=2025) {
 function getOrDestroy(id) {
   const ex=Chart.getChart(id); if(ex) ex.destroy();
   return document.getElementById(id);
+}
+// 共用圓餅圖 options 工廠
+// labelCb(c, t) → tooltip 標籤字串；threshold 為 datalabels 顯示下限（預設 6%）
+function makePieOptions(labelCb, threshold=6){
+  const hasDL=!!window.ChartDataLabels;
+  return {
+    responsive:true, maintainAspectRatio:false, layout:{padding:12},
+    plugins:{
+      legend:{position:'bottom',labels:{boxWidth:11,padding:10,font:{size:11}}},
+      tooltip:{...TS, callbacks:{label:c=>{const t=c.dataset.data.reduce((a,b)=>a+b,0); return labelCb(c,t);}}},
+      ...(hasDL?{datalabels:{
+        clamp:true,
+        formatter:(v,ctx)=>{
+          const t=ctx.dataset.data.reduce((a,b)=>a+b,0);
+          if(!t||!v) return '';
+          const p=v/t*100;
+          return p>=threshold ? ctx.chart.data.labels[ctx.dataIndex]+'\n'+p.toFixed(0)+'%'
+               : p>=(threshold*0.6) ? p.toFixed(0)+'%' : '';
+        },
+        color:'#fff', font:{size:11,weight:'700'}, textAlign:'center',
+        textStrokeColor:'rgba(0,0,0,.3)', textStrokeWidth:2
+      }}:{})
+    }
+  };
 }
 const TS = {
   backgroundColor:'rgba(4,40,66,0.92)',titleColor:'#EADFCB',bodyColor:'#C5D6DD',
@@ -754,7 +773,7 @@ function renderNatTable(yr, search='') {
 // ═══════════════════════════════════════════
 function buildNatRoutePanel() {
   const allRoutes = [...new Set(DB.tw.filter(isIntl).map(r=>r[COL.dest]))].sort((a,b)=>{
-    const ra=twRoute(2025,a), rb=twRoute(2025,b);
+    const ra=twRoute(natYear,a), rb=twRoute(natYear,b);
     return (rb?.[COL.pax]||0)-(ra?.[COL.pax]||0);
   });
   if(!natSelectedRoutes.length) natSelectedRoutes = allRoutes.slice(0,5);
@@ -767,7 +786,7 @@ function buildNatRoutePanel() {
 
 function renderNatLineChart() {
   const allRoutes = [...new Set(DB.tw.filter(isIntl).map(r=>r[COL.dest]))].sort((a,b)=>{
-    const ra=twRoute(2025,a), rb=twRoute(2025,b);
+    const ra=twRoute(natYear,a), rb=twRoute(natYear,b);
     return (rb?.[COL.pax]||0)-(ra?.[COL.pax]||0);
   });
   const datasets = natSelectedRoutes.map(route => {
@@ -839,22 +858,14 @@ function renderCountryAndRegion(yr) {
       regionMap[reg]=(regionMap[reg]||0)+1;
     }
   });
-  const hasDL = !!window.ChartDataLabels;
   const rEntries = Object.entries(regionMap).sort((a,b)=>b[1]-a[1]);
   new Chart(getOrDestroy('chart-region-pie'), {
-    type:'pie', plugins:hasDL?[ChartDataLabels]:[],
+    type:'pie', plugins:window.ChartDataLabels?[ChartDataLabels]:[],
     data:{
       labels:rEntries.map(e=>e[0]),
       datasets:[{data:rEntries.map(e=>e[1]),backgroundColor:rEntries.map(e=>REGION_COLORS[e[0]]||'#888'),borderWidth:1,borderColor:'#fff'}]
     },
-    options:{
-      responsive:true,maintainAspectRatio:false,layout:{padding:16},
-      plugins:{
-        legend:{position:'bottom',labels:{boxWidth:12,padding:12,font:{size:12}}},
-        tooltip:{...TS,callbacks:{label:c=>{const t=c.dataset.data.reduce((a,b)=>a+b,0);return ` ${c.label}: ${c.parsed}個 (${(c.parsed/t*100).toFixed(1)}%)`}}},
-        ...(hasDL?{datalabels:{clamp:true,formatter:(v,ctx)=>{const t=ctx.dataset.data.reduce((a,b)=>a+b,0);const p=v/t*100;return p>=6?ctx.chart.data.labels[ctx.dataIndex]+'\n'+p.toFixed(0)+'%':'';},color:'#fff',font:{size:11,weight:'700'},textAlign:'center',textStrokeColor:'rgba(0,0,0,.3)',textStrokeWidth:2}}:{})
-      }
-    }
+    options:makePieOptions((c,t)=>` ${c.label}: ${c.parsed}個 (${(c.parsed/t*100).toFixed(1)}%)`)
   });
 }
 
@@ -1015,18 +1026,10 @@ function renderMergedPie(canvasId, rows, mode, colorMap, threshold) {
   const data=main.map(e=>e[1]);
   const pal=['#042842','#C86647','#7192A1','#C08E66','#2E5F78','#A5C2CC','#D4A070','#638A99','#9A5535','#4E7383'];
   const colors=labels.map((l,i)=>colorMap?.[l]||pal[i%pal.length]);
-  const hasDL=!!window.ChartDataLabels;
   new Chart(getOrDestroy(canvasId),{
-    type:'pie',plugins:hasDL?[ChartDataLabels]:[],
+    type:'pie',plugins:window.ChartDataLabels?[ChartDataLabels]:[],
     data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:1,borderColor:'#fff'}]},
-    options:{
-      responsive:true,maintainAspectRatio:false,layout:{padding:12},
-      plugins:{
-        legend:{position:'bottom',labels:{boxWidth:11,padding:10,font:{size:11}}},
-        tooltip:{...TS,callbacks:{label:c=>{const t=c.dataset.data.reduce((a,b)=>a+b,0);return ` ${c.label}: ${c.parsed}條 (${(c.parsed/t*100).toFixed(1)}%)`}}},
-        ...(hasDL?{datalabels:{clamp:true,formatter:(v,ctx)=>{const t=ctx.dataset.data.reduce((a,b)=>a+b,0);const p=v/t*100;return p>=8?ctx.chart.data.labels[ctx.dataIndex]+'\n'+p.toFixed(0)+'%':p>=5?p.toFixed(0)+'%':'';},color:'#fff',font:{size:10,weight:'700'},textAlign:'center',textStrokeColor:'rgba(0,0,0,.3)',textStrokeWidth:2}}:{})
-      }
-    }
+    options:makePieOptions((c,t)=>` ${c.label}: ${c.parsed}條 (${(c.parsed/t*100).toFixed(1)}%)`)
   });
 }
 
@@ -1074,18 +1077,10 @@ function renderCmpPie(canvasId, route, compData) {
   const labels=['桃園 TPE','高雄 KHH','松山 TSA','台中 RMQ'];
   const data=[d.tpe,d.khh,d.tsa,d.rmq];
   const colors=[AP_COLORS.tpe,AP_COLORS.khh,AP_COLORS.tsa,AP_COLORS.rmq];
-  const hasDL=!!window.ChartDataLabels;
   new Chart(getOrDestroy(canvasId),{
-    type:'pie',plugins:hasDL?[ChartDataLabels]:[],
+    type:'pie',plugins:window.ChartDataLabels?[ChartDataLabels]:[],
     data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:1,borderColor:'#fff'}]},
-    options:{
-      responsive:true,maintainAspectRatio:false,layout:{padding:12},
-      plugins:{
-        legend:{position:'bottom',labels:{boxWidth:11,padding:10,font:{size:12}}},
-        tooltip:{...TS,callbacks:{label:c=>{const t=c.dataset.data.reduce((a,b)=>a+b,0);return t>0?` ${c.label}: ${fmtN(c.parsed)}人 (${(c.parsed/t*100).toFixed(1)}%)`:` ${c.label}: 無資料`}}},
-        ...(hasDL?{datalabels:{clamp:true,formatter:(v,ctx)=>{const t=ctx.dataset.data.reduce((a,b)=>a+b,0);if(!t||!v)return'';const p=v/t*100;return p>=8?ctx.chart.data.labels[ctx.dataIndex]+'\n'+p.toFixed(1)+'%':p>=4?p.toFixed(1)+'%':'';},color:'#fff',font:{size:11,weight:'700'},textAlign:'center',textStrokeColor:'rgba(0,0,0,.3)',textStrokeWidth:2}}:{})
-      }
-    }
+    options:makePieOptions((c,t)=>t>0?` ${c.label}: ${fmtN(c.parsed)}人 (${(c.parsed/t*100).toFixed(1)}%)`:` ${c.label}: 無資料`)
   });
 }
 
@@ -1127,7 +1122,6 @@ function renderComparison(yr) {
   // Table
   const tbody=document.getElementById('cmp-table-body'); tbody.innerHTML='';
   allComp.forEach(d=>{
-    const cell=v=>v?`<span class="td-num">${fmtN(v)}</span>`:'<span style="color:var(--text-3)">—</span>';
     tbody.innerHTML+=`<tr>
       <td><strong>${d.route}</strong></td>
       <td class="td-num">${d.tpe?fmtN(d.tpe):'—'}</td>
@@ -1152,7 +1146,7 @@ function switchApTab(ap) {
   cw.style.display=isCmp?'flex':'none'; cw.style.flexDirection='column'; cw.style.gap='24px';
   if(isCmp) renderComparison(apYear);
   else renderAirportSingle(ap,apYear);
-  setPageHash('airports',{ap,...(apYear!==2025?{year:apYear}:{})});
+  setPageHash('airports',{ap,...(apYear!==LATEST_YEAR?{year:apYear}:{})});
 }
 
 // ═══════════════════════════════════════════
@@ -1175,21 +1169,34 @@ function setPageHash(page, params={}) {
 }
 
 // ═══════════════════════════════════════════
+// PAGE REGISTRY — 新增分頁只需在此加一個 entry，不用改 switchPage
+// ═══════════════════════════════════════════
+const PAGES = {
+  national: {
+    getHash(){ return natYear!==LATEST_YEAR?{year:natYear}:{}; }
+  },
+  airports: {
+    getHash(){ return {ap:currentAp,...(apYear!==LATEST_YEAR?{year:apYear}:{})}; }
+  },
+  map: {
+    init(){ mapInit(); },
+    getHash(){ return {ap:M_curAp,...(M_curYear!==String(LATEST_YEAR)?{year:M_curYear}:{})}; }
+  },
+  country: {
+    init(){ countryInit(); },
+    getHash(){ return {c:C_country,...(C_year!==LATEST_YEAR?{year:C_year}:{})}; }
+  },
+};
+
+// ═══════════════════════════════════════════
 // PAGE SWITCHER
 // ═══════════════════════════════════════════
 function switchPage(pageId, updateHash=true) {
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.toggle('active',t.dataset.page===pageId));
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${pageId}`));
-  if (pageId==='map') mapInit();
-  if (pageId==='country') countryInit();
-  if (updateHash) {
-    const p={};
-    if (pageId==='national'&&natYear!==2025) p.year=natYear;
-    if (pageId==='airports') { p.ap=currentAp; if(apYear!==2025) p.year=apYear; }
-    if (pageId==='map') { p.ap=M_curAp; if(M_curYear!=='2025') p.year=M_curYear; }
-    if (pageId==='country') { p.c=C_country; if(C_year!==2025) p.year=C_year; }
-    setPageHash(pageId, p);
-  }
+  const pg=PAGES[pageId];
+  if(pg?.init && !pg._initialized){ pg.init(); pg._initialized=true; }
+  if(updateHash && pg) setPageHash(pageId, pg.getHash());
 }
 
 // ═══════════════════════════════════════════
@@ -1204,7 +1211,7 @@ document.querySelectorAll('#airport-sub-tabs .sub-tab').forEach(tab=>{
 document.getElementById('nat-year').addEventListener('change',e=>{
   natYear=+e.target.value;
   renderNational(natYear);
-  setPageHash('national', natYear!==2025?{year:natYear}:{});
+  setPageHash('national', natYear!==LATEST_YEAR?{year:natYear}:{});
 });
 document.getElementById('nat-search').addEventListener('input',e=>{
   renderNatTable(natYear,e.target.value);
@@ -1213,7 +1220,7 @@ document.getElementById('ap-year').addEventListener('change',e=>{
   apYear=+e.target.value;
   if(currentAp==='compare') renderComparison(apYear);
   else renderAirportSingle(currentAp,apYear);
-  setPageHash('airports',{ap:currentAp,...(apYear!==2025?{year:apYear}:{})});
+  setPageHash('airports',{ap:currentAp,...(apYear!==LATEST_YEAR?{year:apYear}:{})});
 });
 
 // ═══════════════════════════════════════════
@@ -1303,11 +1310,18 @@ const C_PROJ_CFG = {
   KOR:{ type:'mercator',  center:[128.2, 36.5],scale:3200, aspect:'1/1'   },
   VNM:{ type:'mercator',  center:[107, 16],    scale:1700, aspect:'2/3'   },
 };
-let C_country='JPN', C_year=2025;
+let C_country='JPN', C_year=LATEST_YEAR;
 let C_selectedRoutes={};   // { iso3: [dest,...] }
 let C_admin1Cache={};
-let C_topoCache=null;
 let C_initialized=false;
+
+// 全域共用：world-atlas TopoJSON，只下載一次
+let _worldAtlasPromise=null;
+function loadWorldAtlas(){
+  if(!_worldAtlasPromise)
+    _worldAtlasPromise=d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').catch(()=>null);
+  return _worldAtlasPromise;
+}
 
 function C_getRoutesTW(iso3, yr){
   return DB.tw.filter(r=>r[COL.year]==yr&&r[COL.iso3]===iso3).sort((a,b)=>(b[COL.pax]||0)-(a[COL.pax]||0));
@@ -1334,8 +1348,8 @@ async function C_renderMap(code, yr){
   const g=svg.append('g').attr('id','c-mg');
   const proj=C_makeProj(code);
   const pathGen=d3.geoPath(proj);
-  // World topo (cached)
-  if(!C_topoCache) C_topoCache=await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').catch(()=>null);
+  // World topo (shared cache)
+  const C_topoCache=await loadWorldAtlas();
   // ① 底圖（不畫目標國邊界 stroke，避免低解析線提前出現）
   if(C_topoCache){
     const all=topojson.feature(C_topoCache,C_topoCache.objects.countries).features;
@@ -1373,7 +1387,7 @@ async function C_renderMap(code, yr){
       .attr('vector-effect','non-scaling-stroke');
   }
   // ③ 國界線畫在最上層（覆蓋行政區線）
-  if(C_topoCache){
+  if(C_topoCache){  // reuse local const from above
     const allTop=topojson.feature(C_topoCache,C_topoCache.objects.countries).features;
     const targetTop=allTop.filter(f=>+f.id===numId);
     g.append('g').selectAll('path').data(targetTop).join('path').attr('d',pathGen)
@@ -1568,13 +1582,10 @@ ${apRows}
 
 // ─── 1b. 右側航點列表 ─────────────────────────────────
 function C_flyTo(iata){
-  console.log('[C_flyTo] iata=',iata,' pt=',C_dotPtMap[iata],' zoom=',!!C_zoomObj);
   const pt=C_dotPtMap[iata];
-  if(!pt){ console.warn('[C_flyTo] no coord for',iata,'map=',Object.keys(C_dotPtMap)); return; }
-  if(!C_zoomObj){ console.warn('[C_flyTo] no zoomObj'); return; }
+  if(!pt||!C_zoomObj) return;
   const svgEl=document.getElementById('c-map-svg');
   const w=svgEl.clientWidth||800, h=svgEl.clientHeight||500;
-  console.log('[C_flyTo] svg size',w,h,'pt',pt);
   const k=4;
   const newT=d3.zoomIdentity.translate(w/2-k*pt[0], h/2-k*pt[1]).scale(k);
   // 直接套用（無動畫），確認 zoom 可運作
@@ -1813,7 +1824,7 @@ function countryInit(){
     document.getElementById('c-year').addEventListener('change',e=>{
       C_year=+e.target.value;
       C_render(C_country,C_year);
-      setPageHash('country',{c:C_country,...(C_year!==2025?{year:C_year}:{})});
+      setPageHash('country',{c:C_country,...(C_year!==LATEST_YEAR?{year:C_year}:{})});
     });
     C_render(C_country,C_year); // 首次進入才渲染，之後由事件觸發
   }
@@ -1822,7 +1833,7 @@ function countryInit(){
 // ════════════════════════════════════════════════════════
 // MAP MODULE（地圖模組，全部 M_ 前綴，首次進入頁籤才初始化）
 // ════════════════════════════════════════════════════════
-let M_curAp='tpe', M_curYear='2025', M_curK=1;
+let M_curAp='tpe', M_curYear=String(LATEST_YEAR), M_curK=1;
 let M_initialized=false, M_worldReady=false, M_dataReady=false;
 const M_DB={tpe:{},khh:{},tsa:{},rmq:{}};
 
@@ -2034,6 +2045,7 @@ function M_maybeDrawMap(){if(M_worldReady&&M_dataReady)M_draw();}
 function mapInit(){
   if(M_initialized)return;
   M_initialized=true;
+  populateYearSelect('map-year-sel',+M_curYear);
   const isMob=window.innerWidth<=600;
   const svgEl=document.getElementById('map-svg');
   svgEl.setAttribute('viewBox',isMob?'460 145 420 295':`0 0 ${M_W} ${M_H}`);
@@ -2066,7 +2078,7 @@ function mapInit(){
   // 更新機場 sub-tab 狀態
   document.querySelectorAll('.map-ap-tab').forEach(b=>b.classList.toggle('active',b.dataset.mapAp===M_curAp));
   // 世界底圖
-  d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(topo=>{
+  loadWorldAtlas().then(topo=>{
     const countries=topojson.feature(topo,topo.objects.countries).features;
     const borders=topojson.mesh(topo,topo.objects.countries,(a,b)=>a!==b);
     const outline=topojson.merge(topo,topo.objects.countries.geometries);
@@ -2081,23 +2093,11 @@ function mapInit(){
       .attr('fill','none').attr('stroke','#9ab8a0').attr('stroke-width',0.8).attr('stroke-linejoin','round');
     M_worldReady=true;M_maybeDrawMap();
   }).catch(()=>{});
-  // 資料載入（共用 fetchGviz，利用已快取的 Google Sheets 資料）
-  Promise.all([
-    fetchGviz(SHEETS.tpe.id,SHEETS.tpe.sheet),
-    fetchGviz(SHEETS.khh.id,SHEETS.khh.sheet),
-    fetchGviz(SHEETS.tsa.id,SHEETS.tsa.sheet),
-    fetchGviz(SHEETS.rmq.id,SHEETS.rmq.sheet),
-  ]).then(([tpe,khh,tsa,rmq])=>{
-    M_buildDB('tpe',tpe);M_buildDB('khh',khh);M_buildDB('tsa',tsa);M_buildDB('rmq',rmq);
-    M_dataReady=true;
-    document.getElementById('map-loading').classList.add('hidden');
-    M_maybeDrawMap();
-  }).catch(err=>{
-    document.getElementById('map-loading').innerHTML=
-      `<div style="text-align:center;padding:16px"><div style="font-size:28px;margin-bottom:8px">⚠️</div>
-      <div style="font-size:14px;font-weight:600;color:#dc2626">${err.message}</div>
-      <button onclick="location.reload()" style="margin-top:12px;padding:8px 20px;background:#042842;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px">重新載入</button></div>`;
-  });
+  // 資料直接取用 DB（init() 已載入，不重複 fetch）
+  M_buildDB('tpe',DB.tpe);M_buildDB('khh',DB.khh);M_buildDB('tsa',DB.tsa);M_buildDB('rmq',DB.rmq);
+  M_dataReady=true;
+  document.getElementById('map-loading').classList.add('hidden');
+  M_maybeDrawMap();
   // 地圖控制事件
   document.querySelectorAll('.map-ap-tab').forEach(btn=>{
     btn.addEventListener('click',function(){
@@ -2106,15 +2106,14 @@ function mapInit(){
       M_curAp=this.dataset.mapAp;
       M_svg.transition().duration(300).call(M_zoom.transform,d3.zoomIdentity);
       M_draw();
-      setPageHash('map',{ap:M_curAp,...(M_curYear!=='2025'?{year:M_curYear}:{})});
+      setPageHash('map',{ap:M_curAp,...(M_curYear!==String(LATEST_YEAR)?{year:M_curYear}:{})});
     });
   });
   document.getElementById('map-year-sel').addEventListener('change',function(){
     M_curYear=this.value;M_draw();
-    setPageHash('map',{ap:M_curAp,...(M_curYear!=='2025'?{year:M_curYear}:{})});
+    setPageHash('map',{ap:M_curAp,...(M_curYear!==String(LATEST_YEAR)?{year:M_curYear}:{})});
   });
   // 恢復地圖選擇狀態（若從 hash 帶入）
-  document.getElementById('map-year-sel').value=M_curYear;
 }
 
 async function fetchGviz(id, sheet) {

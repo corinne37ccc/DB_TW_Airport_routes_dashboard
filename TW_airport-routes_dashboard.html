@@ -1320,6 +1320,7 @@ function C_makeProj(code){
 
 // ─── 1. 國家地圖 ────────────────────────────────────────
 let C_zoomObj=null;
+let C_dotPtMap={};
 async function C_renderMap(code, yr){
   const iso3=C_COUNTRIES[code].iso3;
   const numId=C_COUNTRIES[code].numId;
@@ -1395,6 +1396,7 @@ async function C_renderMap(code, yr){
     const rPx=t.r*0.75;
     g.append('circle').attr('cx',pt[0]).attr('cy',pt[1]).attr('r',rPx).attr('data-r',rPx)
       .attr('fill',t.fill).attr('stroke',t.stroke).attr('stroke-width',1.2)
+      .attr('data-iata',iata)
       .style('cursor','pointer')
       .on('mouseenter',function(ev){
         const fn=v=>v==null?'—':Number(v).toLocaleString('zh-TW');
@@ -1455,11 +1457,11 @@ ${apRows}
   },{passive:true});
   // 標籤 — 預先收集所有圓點位置，距離過近者提高 minK；碰撞偵測決定擺放方向
   const allDotPts=[];
-  const dotPtMap={};
+  C_dotPtMap={};
   routes.forEach(r=>{
     const iata=r[COL.iata]; if(!M_COORDS[iata])return;
     const[lat,lon]=M_COORDS[iata]; let p; try{p=proj([lon,lat]);}catch(e){return;}
-    if(p&&!isNaN(p[0]))dotPtMap[iata]=p;
+    if(p&&!isNaN(p[0]))C_dotPtMap[iata]=p;
   });
   const placedBoxes=[];
   const CHW=11;
@@ -1475,7 +1477,7 @@ ${apRows}
     const lw=r[COL.dest].length*CHW, lh=13;
     // 與所有其他圓點的最近距離 → 決定標籤最早能在幾倍縮放時出現
     let nearDist=Infinity;
-    Object.entries(dotPtMap).forEach(([k,p])=>{
+    Object.entries(C_dotPtMap).forEach(([k,p])=>{
       if(k===iata)return;
       const d=Math.hypot(pt[0]-p[0],pt[1]-p[1]);
       if(d<nearDist)nearDist=d;
@@ -1515,6 +1517,33 @@ ${apRows}
       .attr('opacity',minK<=1.0?1:0)
       .text(r[COL.dest]);
   });
+  // AlbersUSA 插圖框（阿拉斯加＋夏威夷）
+  if(code==='USA'){
+    const insets=[
+      {label:'阿拉斯加', pts:[[71.5,-156.8],[71.5,-150.0],[68.4,-166.8],[65.0,-168.0],[60.8,-161.8],[59.0,-158.5],[55.0,-162.0],[52.5,-174.0],[51.5,-178.5],[51.5,-179.9],[52.0,179.0],[53.0,175.0],[54.0,172.0],[57.8,-152.5],[60.5,-145.5],[55.0,-130.0],[56.0,-131.0],[58.3,-134.4]]},
+      {label:'夏威夷',   pts:[[21.3,-157.9],[19.7,-155.1],[21.9,-159.3],[20.9,-156.4],[20.0,-155.7]]},
+    ];
+    insets.forEach(({label,pts})=>{
+      const projected=pts.map(([lat,lon])=>{
+        let p;try{p=proj([lon,lat]);}catch(e){return null;}
+        return(p&&!isNaN(p[0]))?p:null;
+      }).filter(Boolean);
+      if(!projected.length)return;
+      const xs=projected.map(p=>p[0]),ys=projected.map(p=>p[1]);
+      const pad=12;
+      const bx=Math.min(...xs)-pad,by=Math.min(...ys)-pad;
+      const bw=Math.max(...xs)-Math.min(...xs)+pad*2,bh=Math.max(...ys)-Math.min(...ys)+pad*2;
+      g.insert('rect','circle')
+        .attr('x',bx).attr('y',by).attr('width',bw).attr('height',bh)
+        .attr('fill','rgba(255,255,255,0.15)').attr('stroke','#aaa')
+        .attr('stroke-dasharray','5,3').attr('stroke-width',0.9).attr('rx',4)
+        .attr('vector-effect','non-scaling-stroke');
+      g.append('text')
+        .attr('x',bx+5).attr('y',by+13).attr('fill','#888').attr('font-size',10)
+        .attr('font-family','var(--font)').attr('pointer-events','none').text(label);
+    });
+  }
+
   // Zoom — 平移/縮放 + 動態顯示標籤
   svg.on('click',()=>{tip.style.display='none';});
   C_zoomObj=d3.zoom().scaleExtent([0.5,12]).on('zoom',ev=>{
@@ -1538,23 +1567,55 @@ ${apRows}
 }
 
 // ─── 1b. 右側航點列表 ─────────────────────────────────
+function C_flyTo(iata){
+  console.log('[C_flyTo] iata=',iata,' pt=',C_dotPtMap[iata],' zoom=',!!C_zoomObj);
+  const pt=C_dotPtMap[iata];
+  if(!pt){ console.warn('[C_flyTo] no coord for',iata,'map=',Object.keys(C_dotPtMap)); return; }
+  if(!C_zoomObj){ console.warn('[C_flyTo] no zoomObj'); return; }
+  const svgEl=document.getElementById('c-map-svg');
+  const w=svgEl.clientWidth||800, h=svgEl.clientHeight||500;
+  console.log('[C_flyTo] svg size',w,h,'pt',pt);
+  const k=4;
+  const newT=d3.zoomIdentity.translate(w/2-k*pt[0], h/2-k*pt[1]).scale(k);
+  // 直接套用（無動畫），確認 zoom 可運作
+  C_zoomObj.transform(d3.select('#c-map-svg'), newT);
+  // 圓點脈衝
+  const sk=Math.sqrt(k);
+  d3.select('#c-map-svg').select(`circle[data-iata="${iata}"]`)
+    .raise()
+    .transition().duration(200).attr('r',function(){return +d3.select(this).attr('data-r')*2.2/sk;})
+    .transition().duration(500).attr('r',function(){return +d3.select(this).attr('data-r')/sk;});
+  // 手機版：地圖捲入畫面
+  document.getElementById('c-map-wrap').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
 function C_renderMapList(code, yr){
   const iso3=C_COUNTRIES[code].iso3;
   const routes=C_getRoutesTW(iso3,yr);
   const tbody=document.getElementById('c-map-list-body');tbody.innerHTML='';
   const b=(ap,v)=>v?`<span style="background:${AP_COLORS[ap]};color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;margin:1px;display:inline-block">${ap.toUpperCase()}</span>`:'';
+  let html='';
   routes.forEach((r,i)=>{
     const tpePax=DB.tpe.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
     const khhPax=DB.khh.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
     const tsaPax=DB.tsa.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
     const rmqPax=DB.rmq.find(x=>x[COL.year]==yr&&x[COL.dest]===r[COL.dest])?.[COL.pax]||0;
-    tbody.innerHTML+=`<tr>
+    const iata=r[COL.iata]||'';
+    html+=`<tr data-iata="${iata}" style="cursor:pointer">
       <td><span class="rank-badge${i<3?' top3':''}">${i+1}</span></td>
       <td style="text-align:left">${r[COL.dest]||'—'}</td>
-      <td>${r[COL.iata]||'—'}</td>
+      <td>${iata||'—'}</td>
       <td class="td-num">${fmtN(toWan(r[COL.pax]||0),1)}</td>
       <td style="white-space:nowrap">${b('tpe',tpePax)+b('khh',khhPax)+b('tsa',tsaPax)+b('rmq',rmqPax)}</td>
     </tr>`;
+  });
+  tbody.innerHTML=html;
+  tbody.querySelectorAll('tr[data-iata]').forEach(tr=>{
+    const iata=tr.dataset.iata;
+    if(!iata) return;
+    tr.addEventListener('click',()=>C_flyTo(iata));
+    tr.addEventListener('mouseenter',()=>{tr.style.background='var(--surface)';});
+    tr.addEventListener('mouseleave',()=>{tr.style.background='';});
   });
 }
 
@@ -1754,8 +1815,8 @@ function countryInit(){
       C_render(C_country,C_year);
       setPageHash('country',{c:C_country,...(C_year!==2025?{year:C_year}:{})});
     });
+    C_render(C_country,C_year); // 首次進入才渲染，之後由事件觸發
   }
-  C_render(C_country,C_year);
 }
 
 // ════════════════════════════════════════════════════════
